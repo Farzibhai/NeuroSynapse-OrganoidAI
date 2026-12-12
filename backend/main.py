@@ -1,3 +1,10 @@
+
+import json
+import urllib.parse
+import urllib.request
+import urllib.error
+import xml.etree.ElementTree as ET
+
 from io import BytesIO
 import pandas as pd
 
@@ -368,4 +375,203 @@ async def mea_analyze(
         raise HTTPException(
             status_code=400,
             detail="Could not process CSV. Check its format."
+        )
+
+@app.get("/api/research/search")
+def search_research(
+    q: str,
+    limit: int = 10
+):
+    """
+    Search published biomedical literature using NCBI PubMed.
+    Returns article metadata and available abstracts.
+    """
+
+    q = q.strip()
+
+    if len(q) < 3:
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter at least 3 characters."
+        )
+
+    if len(q) > 250:
+        raise HTTPException(
+            status_code=400,
+            detail="Search query is too long."
+        )
+
+    limit = max(1, min(limit, 20))
+
+    try:
+        # Search PubMed
+        search_params = urllib.parse.urlencode({
+            "db": "pubmed",
+            "term": q,
+            "retmax": limit,
+            "retmode": "json",
+            "sort": "relevance"
+        })
+
+        search_url = (
+            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+            "esearch.fcgi?" + search_params
+        )
+
+        request = urllib.request.Request(
+            search_url,
+            headers={"User-Agent": "NeuroSynapseOrganoidAI/1.0"}
+        )
+
+        with urllib.request.urlopen(request, timeout=20) as response:
+            search_data = json.loads(
+                response.read().decode("utf-8")
+            )
+
+        ids = search_data.get(
+            "esearchresult", {}
+        ).get("idlist", [])
+
+        if not ids:
+            return {
+                "query": q,
+                "count": 0,
+                "articles": [],
+                "source": "NCBI PubMed"
+            }
+
+        # Retrieve article details
+        fetch_params = urllib.parse.urlencode({
+            "db": "pubmed",
+            "id": ",".join(ids),
+            "retmode": "xml"
+        })
+
+        fetch_url = (
+            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+            "efetch.fcgi?" + fetch_params
+        )
+
+        request = urllib.request.Request(
+            fetch_url,
+            headers={"User-Agent": "NeuroSynapseOrganoidAI/1.0"}
+        )
+
+        with urllib.request.urlopen(request, timeout=30) as response:
+            xml_data = response.read()
+
+        root = ET.fromstring(xml_data)
+
+        articles = []
+
+        for article in root.findall(".//PubmedArticle"):
+            pmid = article.findtext(
+                ".//PMID",
+                default=""
+            )
+
+            title_element = article.find(".//ArticleTitle")
+            title = (
+                "".join(title_element.itertext()).strip()
+                if title_element is not None
+                else "Title unavailable"
+            )
+
+            authors = []
+
+            for author in article.findall(".//Author"):
+                collective = author.findtext("CollectiveName")
+
+                if collective:
+                    authors.append(collective)
+                    continue
+
+                last = author.findtext("LastName", default="")
+                fore = author.findtext("ForeName", default="")
+
+                name = f"{fore} {last}".strip()
+
+                if name:
+                    authors.append(name)
+
+            journal = article.findtext(
+                ".//Journal/Title",
+                default="Journal unavailable"
+            )
+
+            year = (
+                article.findtext(
+                    ".//PubDate/Year"
+                )
+                or article.findtext(
+                    ".//PubDate/MedlineDate",
+                    default="Year unavailable"
+                )
+            )
+
+            abstract_parts = []
+
+            for abstract_section in article.findall(
+                ".//Abstract/AbstractText"
+            ):
+                label = abstract_section.attrib.get(
+                    "Label", ""
+                )
+
+                text_content = "".join(
+                    abstract_section.itertext()
+                ).strip()
+
+                if text_content:
+                    if label:
+                        abstract_parts.append(
+                            f"{label}: {text_content}"
+                        )
+                    else:
+                        abstract_parts.append(text_content)
+
+            abstract = "\n\n".join(abstract_parts)
+
+            articles.append({
+                "pmid": pmid,
+                "title": title,
+                "authors": authors,
+                "journal": journal,
+                "year": year,
+                "abstract": abstract or
+                    "No abstract available for this article.",
+                "url": (
+                    f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/"
+                )
+            })
+
+        return {
+            "query": q,
+            "count": len(articles),
+            "articles": articles,
+            "source": "NCBI PubMed",
+            "notice": (
+                "Search results are retrieved from published "
+                "biomedical literature. Abstracts are reproduced "
+                "as source information, not independently validated "
+                "scientific conclusions."
+            )
+        }
+
+    except (urllib.error.URLError, TimeoutError):
+        raise HTTPException(
+            status_code=503,
+            detail="PubMed is temporarily unavailable. Please try again."
+        )
+
+    except ET.ParseError:
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to read the PubMed response."
+        )
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Research search failed: " + str(error)
         )

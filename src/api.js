@@ -72,3 +72,24 @@ export async function analyzeMea(file, thresholdMultiplier = 3) {
 
   return data;
 }
+
+export async function searchResearch(query, limit = 10) {
+  const params = new URLSearchParams({
+    q: query,
+    limit: String(limit)
+  });
+
+  const response = await fetch(
+    `${API_BASE}/api/research/search?${params.toString()}`
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.detail || "Research search failed."
+    );
+  }
+
+  return data;
+}

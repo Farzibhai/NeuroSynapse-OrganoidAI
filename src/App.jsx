@@ -13,6 +13,7 @@ import {
   getMorphology,
   analyzeImage,
   getMeaDemo,
+  searchResearch,
   analyzeMea
 } from './api';
 import {
@@ -1781,6 +1782,300 @@ function exportPDFReport() {
 function Comparison(){const [left,setLeft]=useState('Compound A'),[right,setRight]=useState('Vehicle');const a=drugs.find(d=>d.name===left),b=drugs.find(d=>d.name===right);const data=[{metric:'Viability',a:a.viability,b:b.viability},{metric:'Network activity',a:a.activity,b:b.activity},{metric:'Morphology score',a:a.morphology,b:b.morphology}];return <><SectionTitle eyebrow="ANALYSIS / TREATMENT REVIEW" title="Drug Comparison" description="Compare illustrative group-level indicators side by side." action={<Badge tone="amber">Example dataset</Badge>}/><div className="panel"><div className="panel-heading"><div><h2>Choose comparison groups</h2><p>Change either selection to update the chart</p></div><FlaskConical size={18} className="muted-icon"/></div><div className="compare-selects"><label>Group A<select value={left} onChange={e=>setLeft(e.target.value)}>{drugs.map(d=><option key={d.name}>{d.name}</option>)}</select></label><div className="versus">VS</div><label>Group B<select value={right} onChange={e=>setRight(e.target.value)}>{drugs.map(d=><option key={d.name}>{d.name}</option>)}</select></label></div><div className="comparison-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={data} barGap={8}><CartesianGrid stroke="#26364a" strokeDasharray="3 4" vertical={false}/><XAxis dataKey="metric" tick={{fill:'#9aabc0',fontSize:10}} axisLine={false} tickLine={false}/><YAxis domain={[0,100]} tick={{fill:'#8292a8',fontSize:10}} axisLine={false} tickLine={false}/><Tooltip contentStyle={{background:'#101c2a',border:'1px solid #2a3a4e',borderRadius:10,color:'#e8f0f7'}}/><Bar dataKey="a" name={left} fill="#42d7c2" radius={[5,5,0,0]}/><Bar dataKey="b" name={right} fill="#779dff" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div><div className="legend"><span><i className="dot teal-dot"/>{left}</span><span><i className="dot blue-dot"/>{right}</span></div></div><div className="panel info-panel"><ShieldCheck size={18}/><div><strong>Interpretation note</strong><p>Scores are fabricated for demonstrating interactive comparison controls. They do not represent drug efficacy, safety, toxicity, or biological response and should not guide experimental or clinical decisions.</p></div></div></>}
 function ResearchHub(){const [steps,setSteps]=useState([false,false,false,false]),[started,setStarted]=useState(false),[report,setReport]=useState(false);const labels=[['Input validation','Check sample metadata and file formats'],['Image feature extraction','Connect a validated segmentation model'],['MEA feature analysis','Connect spike and burst analysis pipeline'],['Research summary','Compile reviewed outputs into a report']];const done=steps.filter(Boolean).length;function run(){setStarted(true);setSteps([true,true,true,true])}function makeReport(){const body=`NEUROSYNAPSE ORGANOIDAI — DEMO RESEARCH SUMMARY\nGenerated: ${new Date().toLocaleString()}\n\nWorkspace status: Prototype demonstration\nWorkflow checklist: ${done}/4 marked complete\n\nIMPORTANT: This report contains no experimental findings. All charts, measurements and signals in this prototype are synthetic examples.\n\nNext steps: Connect validated image segmentation, morphology extraction, MEA signal processing, secure data storage and review workflows.`;download('neurosynapse-demo-report.txt',body);setReport(true)}return <><SectionTitle eyebrow="INTELLIGENCE / WORKFLOW" title="AI Research Hub" description="A transparent workflow console and report builder for the OrganoidAI prototype." action={<Badge tone="purple"><Sparkles size={12}/> AI-ready</Badge>}/><div className="hub-grid"><div className="panel"><div className="panel-heading"><div><h2>Research workflow</h2><p>Prototype pipeline stages and readiness</p></div><Badge tone={started?'green':'blue'}>{started?'Demo completed':'Ready to run'}</Badge></div><div className="progress-track"><span style={{width:`${done/4*100}%`}}/></div><div className="progress-label"><span>{done} of 4 stages checked</span><span>{Math.round(done/4*100)}%</span></div><div className="workflow-list">{labels.map(([title,desc],i)=><label className="workflow-step" key={title}><input type="checkbox" checked={steps[i]} onChange={e=>setSteps(s=>s.map((v,j)=>j===i?e.target.checked:v))}/><span className="step-check">{steps[i]?<Check size={14}/>:i+1}</span><span className="step-copy"><strong>{title}</strong><small>{desc}</small></span><Badge tone={steps[i]?'green':'gray'}>{steps[i]?'Checked':'Pending'}</Badge></label>)}</div><div className="button-row"><button className="btn primary" onClick={run}><Play size={15}/> Run demo workflow</button><button className="btn secondary" onClick={()=>{setSteps([false,false,false,false]);setStarted(false);setReport(false)}}><RefreshCw size={15}/> Reset</button></div><p className="fineprint">Running this workflow checks off the UI stages only. It does not invoke an AI model.</p></div><div className="panel hub-aside"><div className="ai-orb"><BrainCircuit size={28}/></div><Badge tone="purple">Research assistant concept</Badge><h2>From raw data to insight</h2><p>One coordinated workspace for imaging, morphology and electrophysiology review.</p><div className="hub-points"><span><Check size={14}/> Traceable workflow stages</span><span><Check size={14}/> Human review checkpoints</span><span><Check size={14}/> Exportable demo summary</span></div><button className="btn secondary full" onClick={makeReport}><FileText size={15}/> Generate research report</button>{report&&<p className="report-confirm"><Check size={14}/> Demo report downloaded.</p>}</div></div><div className="panel info-panel"><ShieldCheck size={18}/><div><strong>Responsible AI boundary</strong><p>The current application is a frontend prototype. AI-generated interpretations, biological conclusions and automated recommendations are not implemented. Any future model output should include provenance, uncertainty, validation and researcher review.</p></div></div></>}
 function download(name,text){const blob=new Blob([text],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
+
+function AIResearchHub() {
+  const [query, setQuery] = useState('');
+  const [articles, setArticles] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [searched, setSearched] = useState(false);
+
+  async function handleSearch(event) {
+    event.preventDefault();
+
+    if (query.trim().length < 3) {
+      setError('Enter at least 3 characters.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setSearched(true);
+    setArticles([]);
+
+    try {
+      const data = await searchResearch(query.trim(), 10);
+      setArticles(data.articles || []);
+    } catch (err) {
+      setError(err.message || 'Unable to search research papers.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function exportResults() {
+    if (!articles.length) return;
+
+    const headers = [
+      'PMID',
+      'Title',
+      'Authors',
+      'Journal',
+      'Year',
+      'Abstract',
+      'URL'
+    ];
+
+    const escapeCSV = value =>
+      `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+    const rows = articles.map(article => [
+      article.pmid,
+      article.title,
+      article.authors.join('; '),
+      article.journal,
+      article.year,
+      article.abstract,
+      article.url
+    ]);
+
+    const csv = [
+      headers,
+      ...rows
+    ].map(row => row.map(escapeCSV).join(',')).join('\n');
+
+    const blob = new Blob(
+      ['\uFEFF' + csv],
+      { type: 'text/csv;charset=utf-8;' }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = 'neurosynapse-research-results.csv';
+    link.click();
+
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <>
+      <SectionTitle
+        eyebrow="RESEARCH / LITERATURE INTELLIGENCE"
+        title="AI Research Hub"
+        description="Explore published biomedical literature and retrieve research abstracts from NCBI PubMed."
+        action={<Badge tone="green">PubMed connected</Badge>}
+      />
+
+      <div className="panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Research paper search</h2>
+            <p>Search real biomedical research publications.</p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSearch}>
+          <div style={{
+            display: 'flex',
+            gap: 10,
+            flexWrap: 'wrap'
+          }}>
+            <input
+              type="text"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Try: brain organoid morphology"
+              style={{
+                flex: 1,
+                minWidth: 220,
+                padding: 13,
+                borderRadius: 9,
+                border: '1px solid var(--border)',
+                background: 'var(--panel)',
+                color: 'var(--text)'
+              }}
+            />
+
+            <button
+              className="btn primary"
+              type="submit"
+              disabled={loading}
+            >
+              {loading ? 'Searching...' : 'Search research'}
+            </button>
+          </div>
+        </form>
+
+        <div style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          marginTop: 15
+        }}>
+          {[
+            'brain organoid',
+            'organoid morphology',
+            'neural electrophysiology',
+            'multi electrode array'
+          ].map(term => (
+            <button
+              key={term}
+              type="button"
+              className="btn secondary"
+              onClick={() => setQuery(term)}
+            >
+              {term}
+            </button>
+          ))}
+        </div>
+
+        {error && (
+          <div className="notice" style={{ marginTop: 15 }}>
+            <strong>Search error</strong>
+            <span>{error}</span>
+          </div>
+        )}
+      </div>
+
+      {searched && !loading && !error && (
+        <div className="panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Research results</h2>
+              <p>
+                {articles.length} publications retrieved from PubMed.
+              </p>
+            </div>
+
+            <button
+              className="btn secondary"
+              onClick={exportResults}
+              disabled={!articles.length}
+            >
+              Export CSV
+            </button>
+          </div>
+
+          {!articles.length ? (
+            <p className="empty">
+              No publications found. Try another search phrase.
+            </p>
+          ) : (
+            <div style={{
+              display: 'grid',
+              gap: 15
+            }}>
+              {articles.map(article => (
+                <article
+                  key={article.pmid}
+                  style={{
+                    padding: 17,
+                    border: '1px solid var(--border)',
+                    borderRadius: 12,
+                    background: 'var(--panel)'
+                  }}
+                >
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    flexWrap: 'wrap'
+                  }}>
+                    <Badge tone="blue">
+                      PMID: {article.pmid}
+                    </Badge>
+
+                    <span className="muted">
+                      {article.year}
+                    </span>
+                  </div>
+
+                  <h3 style={{ marginTop: 12 }}>
+                    {article.title}
+                  </h3>
+
+                  <p className="muted">
+                    {article.authors.slice(0, 5).join(', ')}
+                    {article.authors.length > 5 ? ' et al.' : ''}
+                  </p>
+
+                  <p>
+                    <strong>Journal:</strong> {article.journal}
+                  </p>
+
+                  <details style={{ marginTop: 12 }}>
+                    <summary style={{
+                      cursor: 'pointer',
+                      fontWeight: 600
+                    }}>
+                      Read abstract
+                    </summary>
+
+                    <p style={{
+                      whiteSpace: 'pre-line',
+                      lineHeight: 1.7,
+                      marginTop: 12
+                    }}>
+                      {article.abstract}
+                    </p>
+                  </details>
+
+                  <a
+                    href={article.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn secondary"
+                    style={{
+                      display: 'inline-flex',
+                      marginTop: 15,
+                      textDecoration: 'none'
+                    }}
+                  >
+                    View original publication ↗
+                  </a>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {loading && (
+        <div className="panel">
+          <p>Searching PubMed and retrieving article information...</p>
+        </div>
+      )}
+
+      <div className="panel info-panel">
+        <div>
+          <strong>Research source and scientific notice</strong>
+          <p>
+            Literature is retrieved from NCBI PubMed using its
+            E-utilities API. Article abstracts and bibliographic
+            information are supplied by the original records.
+            The presence of an article in search results does not
+            establish that its findings are independently verified.
+            Review the original publication before drawing scientific
+            conclusions.
+          </p>
+          <p>
+            Source: NCBI PubMed —
+            {' '}
+            <a
+              href="https://pubmed.ncbi.nlm.nih.gov/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              https://pubmed.ncbi.nlm.nih.gov/
+            </a>
+          </p>
+        </div>
+      </div>
+    </>
+  );
+}
 
 export default function App() {
   const [page, setPage] = useState('dashboard');
